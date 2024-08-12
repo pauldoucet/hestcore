@@ -1,17 +1,19 @@
 from __future__ import annotations
 
+import functools
+import os
 import pickle
 from typing import Union
+import warnings
 
 import cv2
 import numpy as np
 import pandas as pd
 from geopandas import gpd
-from huggingface_hub import snapshot_download
 from PIL import Image
 from shapely import Polygon
 
-from hest.wsi import WSI, wsi_factory
+from .wsi import WSI, wsi_factory
 
 try:
     import openslide
@@ -52,7 +54,9 @@ def segment_tissue_deep(
     from torch import nn
     from torch.utils.data import DataLoader
     from torchvision import transforms
-    from hest.segmentation.SegDataset import WSIPatcherDataset
+    from .datasets import WSIPatcherDataset
+    from .singletons import segmenter_singleton
+
     
     src_pixel_size = pixel_size
     
@@ -65,37 +69,16 @@ def segment_tissue_deep(
     patch_size_src = round(patch_size_um / scale)
     wsi = wsi_factory(wsi)
     
-    weights_path = get_path_relative(__file__, f'../../../models/{model_name}')
+    weights_dir = get_path_relative(__file__, f'../../models/')
+    os.makedirs(weights_dir, exist_ok=True)
     
     patcher = wsi.create_patcher(patch_size_deeplab, src_pixel_size, dst_pixel_size)
         
     eval_transforms = transforms.Compose([transforms.ToTensor(), transforms.Normalize((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))])
     dataset = WSIPatcherDataset(patcher, eval_transforms)
     dataloader = DataLoader(dataset, batch_size=batch_size, num_workers=num_workers)
-    model = torch.hub.load('pytorch/vision:v0.10.0', 'deeplabv3_resnet50')
-    model.classifier[4] = nn.Conv2d(
-        in_channels=256,
-        out_channels=2,
-        kernel_size=1,
-        stride=1
-    )
     
-    if auto_download:
-        model_dir = get_path_relative(__file__, f'../../../models')
-        snapshot_download(repo_id="MahmoodLab/hest-tissue-seg", repo_type='model', local_dir=model_dir, allow_patterns=model_name)
-    
-    if torch.cuda.is_available():
-        checkpoint = torch.load(weights_path)
-    else:
-        checkpoint = torch.load(weights_path, map_location=torch.device('cpu'))
-        
-    new_state_dict = {}
-    for key in checkpoint['state_dict']:
-        if 'aux' in key:
-            continue
-        new_key = key.replace('model.', '')
-        new_state_dict[new_key] = checkpoint['state_dict'][key]
-    model.load_state_dict(new_state_dict)
+    model = segmenter_singleton.get_model(weights_dir, model_name, auto_download=auto_download)
     
     if torch.cuda.is_available():        
         model.cuda()

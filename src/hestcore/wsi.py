@@ -13,7 +13,9 @@ from PIL import Image
 from shapely import Polygon
 from tqdm import tqdm
 
-from hest.vst_save_utils import initsave_hdf5
+from .vst_save_utils import initsave_hdf5
+
+
 
 
 class CucimWarningSingleton:
@@ -81,9 +83,50 @@ class WSI:
         overlap: int = 0, 
         mask: gpd.GeoDataFrame = None, 
         coords_only = False, 
-        custom_coords = None
+        custom_coords = None,
+        threshold = 0.15,
+        pil = False
     ) -> WSIPatcher:
         pass
+    
+    def get_tissue_vis(
+                self,
+                tissue_contours: gpd.GeoDataFrame,
+                line_color=(0, 255, 0),
+                line_thickness=5,
+                target_width=1000,
+                seg_display=True,
+        ) -> Image:
+        
+            width, height = self.get_dimensions()
+            downsample = target_width / width
+            
+            img = self.get_thumbnail(round(width * downsample), round(height * downsample))
+
+            if tissue_contours is None:
+                return Image.fromarray(img)
+            
+            tissue_contours = tissue_contours.copy()
+
+            downscaled_mask = np.zeros(img.shape[:2], dtype=np.uint8)
+            downscaled_mask = np.expand_dims(downscaled_mask, axis=-1)
+            downscaled_mask = downscaled_mask * np.array([0, 0, 0]).astype(np.uint8)
+
+            if tissue_contours is not None and seg_display:
+                downscaled_mask = contours_to_img(
+                    tissue_contours, 
+                    downscaled_mask, 
+                    draw_contours=True, 
+                    thickness=line_thickness, 
+                    downsample=downsample,
+                    line_color=line_color
+                )
+
+            alpha = 0.4
+            img = cv2.addWeighted(img, 1 - alpha, downscaled_mask, alpha, 0)
+            img = img.astype(np.uint8)
+
+            return Image.fromarray(img)
     
 
 def wsi_factory(img) -> WSI:
@@ -150,9 +193,11 @@ class NumpyWSI(WSI):
         overlap: int = 0, 
         mask: gpd.GeoDataFrame = None, 
         coords_only = False, 
-        custom_coords = None
+        custom_coords = None,
+        threshold = 0.15,
+        pil = False
     ) -> WSIPatcher:
-        return NumpyWSIPatcher(self, patch_size, src_pixel_size, dst_pixel_size, overlap, mask, coords_only, custom_coords)
+        return NumpyWSIPatcher(self, patch_size, src_pixel_size, dst_pixel_size, overlap, mask, coords_only, custom_coords, threshold, pil)
     
 
 class OpenSlideWSI(WSI):
@@ -191,9 +236,11 @@ class OpenSlideWSI(WSI):
         overlap: int = 0, 
         mask: gpd.GeoDataFrame = None, 
         coords_only = False, 
-        custom_coords = None
+        custom_coords = None,
+        threshold = 0.15,
+        pil = False
     ) -> WSIPatcher:
-        return OpenSlideWSIPatcher(self, patch_size, src_pixel_size, dst_pixel_size, overlap, mask, coords_only, custom_coords)
+        return OpenSlideWSIPatcher(self, patch_size, src_pixel_size, dst_pixel_size, overlap, mask, coords_only, custom_coords, threshold, pil)
     
 class CuImageWSI(WSI):
     def __init__(self, img: 'CuImage'):
@@ -250,9 +297,11 @@ class CuImageWSI(WSI):
         overlap: int = 0, 
         mask: gpd.GeoDataFrame = None, 
         coords_only = False, 
-        custom_coords = None
+        custom_coords = None,
+        threshold = 0.15,
+        pil = False
     ) -> WSIPatcher:
-        return CuImageWSIPatcher(self, patch_size, src_pixel_size, dst_pixel_size, overlap, mask, coords_only, custom_coords)
+        return CuImageWSIPatcher(self, patch_size, src_pixel_size, dst_pixel_size, overlap, mask, coords_only, custom_coords, threshold, pil)
             
         
 class WSIPatcher:
@@ -413,14 +462,15 @@ class WSIPatcher:
       
     def get_tile_xy(self, x: int, y: int) -> Tuple[np.ndarray, int, int]:
         if self.pil:
-            raw_tile = self.wsi.read_region_pil(location=(x, y), level=self.level, size=(self.patch_size_level, self.patch_size_level))
+            tile = self.wsi.read_region_pil(location=(x, y), level=self.level, size=(self.patch_size_level, self.patch_size_level))
+            if self.patch_size_target is not None:
+                tile = tile.resize((self.patch_size_target, self.patch_size_target))
         else:
-            raw_tile = self.wsi.read_region(location=(x, y), level=self.level, size=(self.patch_size_level, self.patch_size_level))
-        tile = np.array(raw_tile)
-        if self.patch_size_target is not None:
-            tile = cv2.resize(tile, (self.patch_size_target, self.patch_size_target))
+            tile = self.wsi.read_region(location=(x, y), level=self.level, size=(self.patch_size_level, self.patch_size_level))
+            if self.patch_size_target is not None:
+                tile = cv2.resize(tile, (self.patch_size_target, self.patch_size_target))[:, :, :3]
         assert x < self.width and y < self.height
-        return tile[:, :, :3], x, y
+        return tile, x, y
     
     def get_tile(self, col: int, row: int) -> Tuple[np.ndarray, int, int]:
         """ get tile at position (column, row)
@@ -453,8 +503,7 @@ class WSIPatcher:
         return cols, rows 
     
     def save_visualization(self, path, vis_width=1000, dpi=150):
-        mask_plot = get_tissue_vis(
-            self.wsi,
+        mask_plot = self.wsi.get_tissue_vis(
             self.mask,
             line_color=(0, 255, 0),
             line_thickness=5,
@@ -580,47 +629,3 @@ def contours_to_img(
             if draw_contours:
                 draw_cont(image=img, contours=[cont], color=line_color)
     return img
-
-
-def get_tissue_vis(
-            img: Union[np.ndarray, openslide.OpenSlide, CuImage, WSI],
-            tissue_contours: gpd.GeoDataFrame,
-            line_color=(0, 255, 0),
-            line_thickness=5,
-            target_width=1000,
-            seg_display=True,
-    ) -> Image:
-    
-        wsi = wsi_factory(img)
-    
-        width, height = wsi.get_dimensions()
-        downsample = target_width / width
-
-        top_left = (0,0)
-        
-        img = wsi.get_thumbnail(round(width * downsample), round(height * downsample))
-
-        if tissue_contours is None:
-            return Image.fromarray(img)
-        
-        tissue_contours = tissue_contours.copy()
-
-        downscaled_mask = np.zeros(img.shape[:2], dtype=np.uint8)
-        downscaled_mask = np.expand_dims(downscaled_mask, axis=-1)
-        downscaled_mask = downscaled_mask * np.array([0, 0, 0]).astype(np.uint8)
-
-        if tissue_contours is not None and seg_display:
-            downscaled_mask = contours_to_img(
-                tissue_contours, 
-                downscaled_mask, 
-                draw_contours=True, 
-                thickness=line_thickness, 
-                downsample=downsample,
-                line_color=line_color
-            )
-
-        alpha = 0.4
-        img = cv2.addWeighted(img, 1 - alpha, downscaled_mask, alpha, 0)
-        img = img.astype(np.uint8)
-
-        return Image.fromarray(img)

@@ -1,6 +1,6 @@
 from torch.utils.data import Dataset
 
-from hest.wsi import WSIPatcher
+from .wsi import WSIPatcher
 
 
 class WSIPatcherDataset(Dataset):
