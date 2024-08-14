@@ -392,7 +392,7 @@ class WSIPatcher:
             bbox_masks.append(bbox_mask)
 
         if len(bbox_masks) > 0:
-            bbox_mask = np.vstack(bbox_masks)[0]
+            bbox_mask = np.vstack(bbox_masks).any(axis=0)
         else:
             bbox_mask = np.zeros(len(coords), dtype=bool)
             
