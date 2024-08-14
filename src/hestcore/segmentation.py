@@ -31,7 +31,8 @@ def segment_tissue_deep(
     model_name='deeplabv3_seg_v4.ckpt',
     batch_size=8,
     auto_download=True,
-    num_workers=8
+    num_workers=8,
+    weights_dir=None
 ) -> gpd.GeoDataFrame:
     """ Segment the tissue using a DeepLabV3 model
 
@@ -46,6 +47,7 @@ def segment_tissue_deep(
         batch_size (int, optional): batch size for inference. Defaults to 8.
         auto_download (bool, optional): whenever to download the model weights automatically if not found. Defaults to True.
         num_workers (int, optional): number of workers for the dataloader during inference. Defaults to 8.
+        weights_dir (str, optional): directory containing the models, if None will be ../models relative to the src package of hestcore. None
 
     Returns:
         gpd.GeoDataFrame: a geodataframe of the tissue contours, contains a column `tissue_id` indicating to which tissue the contour belongs to
@@ -69,7 +71,8 @@ def segment_tissue_deep(
     patch_size_src = round(patch_size_um / scale)
     wsi = wsi_factory(wsi)
     
-    weights_dir = get_path_relative(__file__, f'../../models/')
+    if weights_dir is None:
+        weights_dir = get_path_relative(__file__, f'../models/')
     os.makedirs(weights_dir, exist_ok=True)
     
     patcher = wsi.create_patcher(patch_size_deeplab, src_pixel_size, dst_pixel_size)
@@ -290,8 +293,11 @@ def apply_otsu_thresholding(tile: np.ndarray) -> np.ndarray:
 
 
 def get_path_relative(file, path) -> str:
+    from pathlib import Path
+    
     curr_dir = os.path.dirname(os.path.abspath(file))
-    return os.path.join(curr_dir, path)
+    rel_path = Path(os.path.join(curr_dir, path))
+    return str(rel_path.resolve())
 
 
 def filter_contours(contours, hierarchy, filter_params, scale, pixel_size):
