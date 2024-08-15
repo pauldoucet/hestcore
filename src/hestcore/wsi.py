@@ -92,8 +92,7 @@ class WSI:
     def get_tissue_vis(
                 self,
                 tissue_contours: gpd.GeoDataFrame,
-                line_color=(0, 255, 0),
-                line_thickness=5,
+                fill_color=(0, 255, 0),
                 target_width=1000,
                 seg_display=True,
         ) -> Image:
@@ -116,10 +115,8 @@ class WSI:
                 downscaled_mask = contours_to_img(
                     tissue_contours, 
                     downscaled_mask, 
-                    draw_contours=True, 
-                    thickness=line_thickness, 
                     downsample=downsample,
-                    line_color=line_color
+                    fill_color=fill_color
                 )
 
             alpha = 0.4
@@ -505,8 +502,7 @@ class WSIPatcher:
     def save_visualization(self, path, vis_width=1000, dpi=150):
         mask_plot = self.wsi.get_tissue_vis(
             self.mask,
-            line_color=(0, 255, 0),
-            line_thickness=5,
+            fill_color=(0, 255, 0),
             target_width=vis_width,
             seg_display=True,
         )
@@ -606,12 +602,9 @@ class NumpyWSIPatcher(WSIPatcher):
 def contours_to_img(
     contours: gpd.GeoDataFrame, 
     img: np.ndarray, 
-    draw_contours=False, 
-    thickness=1, 
     downsample=1.,
-    line_color=(0, 255, 0)
+    fill_color=(0, 255, 0)
 ) -> np.ndarray:
-    draw_cont = partial(cv2.drawContours, contourIdx=-1, thickness=thickness, lineType=cv2.LINE_8)
     draw_cont_fill = partial(cv2.drawContours, contourIdx=-1, thickness=cv2.FILLED)
     
     groups = contours.groupby('tissue_id')
@@ -621,11 +614,8 @@ def contours_to_img(
             cont = np.array([[round(x * downsample), round(y * downsample)] for x, y in row.geometry.exterior.coords])
             holes = [np.array([[round(x * downsample), round(y * downsample)] for x, y in hole.coords]) for hole in row.geometry.interiors]
         
-            draw_cont_fill(image=img, contours=[cont], color=line_color)
+            draw_cont_fill(image=img, contours=[cont], color=fill_color)
         
             for hole in holes:
                 draw_cont_fill(image=img, contours=[hole], color=(0, 0, 0))
-
-            if draw_contours:
-                draw_cont(image=img, contours=[cont], color=line_color)
     return img
