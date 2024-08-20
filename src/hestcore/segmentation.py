@@ -133,6 +133,8 @@ def save_pkl(filename, save_object):
 
 def mask_rgb(rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
     """Mask an RGB image
+    
+    Taken from https://github.com/TIO-IKIM/CellViT
 
     Args:
         rgb (np.ndarray): RGB image to mask with shape (height, width, 3)
@@ -153,21 +155,6 @@ def mask_rgb(rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
     masked_image = positive + negative
 
     return np.clip(masked_image, a_min=0, a_max=255)
-
-
-def keep_largest_area(mask: np.ndarray) -> np.ndarray:
-    label_image, num_labels = sk_measure.label(mask, background=0, return_num=True)
-    largest_label = 0
-    largest_area = 0
-    for label in range(1, num_labels + 1):
-        area = np.sum(label_image == label)
-        if area > largest_area:
-            largest_label = label
-            largest_area = area
-    largest_mask = np.zeros_like(mask, dtype=bool)
-    largest_mask[label_image == largest_label] = True
-    mask[~largest_mask] = 0
-    return mask
 
 
 def deprecated(func):
@@ -244,6 +231,8 @@ def visualize_tissue_seg(
 
 def apply_otsu_thresholding(tile: np.ndarray) -> np.ndarray:
     """Generate a binary tissue mask by using Otsu thresholding
+    
+    Taken from https://github.com/TIO-IKIM/CellViT
 
     Args:
         tile (np.ndarray): Tile with tissue with shape (height, width, 3)
@@ -303,6 +292,8 @@ def get_path_relative(file, path) -> str:
 def filter_contours(contours, hierarchy, filter_params, scale, pixel_size):
     """
         Filter contours by: area
+        
+        TODO modify
     """
     filtered = []
 
@@ -377,6 +368,7 @@ def make_valid(polygon):
         
         
 def mask_to_gdf(mask: np.ndarray, keep_ids = [], exclude_ids=[], max_nb_holes=0, min_contour_area=1000, pixel_size=1, contour_scale=1.):
+    """ TODO modify """
     TARGET_EDGE_SIZE = 2000
     scale = TARGET_EDGE_SIZE / mask.shape[0]
 
@@ -433,11 +425,13 @@ def mask_to_gdf(mask: np.ndarray, keep_ids = [], exclude_ids=[], max_nb_holes=0,
 
 def scale_holes_dim(contours, scale):
     r"""
+        TODO modify
     """
     return [[np.array(hole * scale, dtype = 'int32') for hole in holes] for holes in contours]
 
 
 def scale_contour_dim(contours, scale):
     r"""
+        TODO modify
     """
     return [np.array(cont * scale, dtype='int32') for cont in contours]

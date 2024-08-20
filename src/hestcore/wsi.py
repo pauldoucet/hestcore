@@ -555,8 +555,9 @@ class WSIPatcher:
 
             attr_dict = {}
             attr_dict['img'] = {
-                'patch_size': self.patch_size_target,
-                'factor': self.downsample,
+                'patch_size_src': self.patch_size_src,
+                'patch_size_target': self.patch_size_target,
+                'downsample': self.downsample,
                 'pixel_size': self.src_pixel_size,
             }
             

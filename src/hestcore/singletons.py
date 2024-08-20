@@ -51,5 +51,4 @@ class TissueSegmenter:
                 self._load_model(weights_dir, model_name, auto_download)
             return copy.deepcopy(self._model)
             
-print('create singleton')
 segmenter_singleton = TissueSegmenter()
