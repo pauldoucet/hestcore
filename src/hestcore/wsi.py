@@ -39,6 +39,7 @@ def is_cuimage(img):
 
 
 class WSI:
+    """ The WSI object """
     
     def __init__(self, img):
         self.img = img
@@ -51,22 +52,61 @@ class WSI:
         
     @abstractmethod
     def numpy(self) -> np.ndarray:
+        """ Get the whole WSI as a Numpy array
+
+        Returns:
+            np.ndarray: whole WSI
+        """
         pass
 
     @abstractmethod
-    def get_dimensions(self):
+    def get_dimensions(self) -> Tuple[int, int]:
+        """ Return WSI pixel dimensions as (width, height)
+
+        Returns:
+            Tuple[int, int]: (width, height) of WSI in pixels
+        """
         pass
     
     @abstractmethod
-    def read_region(self, location, level, size) -> np.ndarray:
+    def read_region(self, location: Tuple[int, int], level: int, size: Tuple[int, int]) -> np.ndarray:
+        """Read a sub-region of the WSI as a numpy array
+
+        Args:
+            location (Tuple[int, int]): top-left corner coordinates (x, y) of sub-region
+            level (int): WSI level to read if pyramidal (highest resolution is level 0)
+            size (Tuple[int, int]): size of the sub-region in pixels (width, height)
+
+        Returns:
+            np.ndarray: sub-region
+        """
         pass
     
     @abstractmethod
-    def read_region_pil(self, location, level, size) -> np.ndarray:
+    def read_region_pil(self, location: Tuple[int, int], level: int, size: Tuple[int, int]) -> Image:
+        """Read a sub-region of the WSI as a PIL image
+
+        Args:
+            location (Tuple[int, int]): top-left corner coordinates (x, y) of sub-region
+            level (int): WSI level to read if pyramidal (highest resolution is level 0)
+            size (Tuple[int, int]): size of the sub-region in pixels (width, height)
+
+        Returns:
+            PIL.Image: sub-region
+        """
         pass
     
     @abstractmethod
-    def get_thumbnail(self, width, height):
+    def get_thumbnail(self, width: int, height: int) -> np.ndarray:
+        """ Get a rescaled version of the WSI as a Numpy array
+
+        Args:
+            width (int): width of thumbnail
+            height (int): height of thumbnail
+
+        Returns:
+            np.ndarray: rescaled version of the WSI with of size (width, height)
+        """
         pass
     
     def __repr__(self) -> str:
@@ -87,46 +127,71 @@ class WSI:
         threshold = 0.15,
         pil = False
     ) -> WSIPatcher:
+        """ Get WSIPatcher iterator for patching
+
+        Args:
+            patch_size (int): patch width/height in pixel on the slide after rescaling
+            src_pixel_size (float, optional): pixel size in um/px of the slide before rescaling. Defaults to None.
+            dst_pixel_size (float, optional): pixel size in um/px of the slide after rescaling. Defaults to None.
+            overlap (int, optional): overlap size in pixel before rescaling. Defaults to 0.
+            mask (gpd.GeoDataFrame, optional): geopandas dataframe of Polygons. Defaults to None.
+            coords_only (bool, optional): whenever to extract only the coordinates insteaf of coordinates + tile. Default to False.
+            threshold (float, optional): minimum proportion of the patch under tissue to be kept.
+                This argument is ignored if mask=None, passing threshold=0 will be faster. Defaults to 0.15
+            pil (bool, optional): whenever to get patches as `PIL.Image` (numpy array by default). Defaults to False
+        """
         pass
     
     def get_tissue_vis(
-                self,
-                tissue_contours: gpd.GeoDataFrame,
-                fill_color=(0, 255, 0),
-                target_width=1000,
-                seg_display=True,
-        ) -> Image:
+        self,
+        tissue_contours: gpd.GeoDataFrame,
+        fill_color=(0, 255, 0),
+        target_width=1000,
+        seg_display=True,
+    ) -> Image:
+        """ Plot a downscaled version of the WSI with a tissue-segmentation overlay if provided
+
+        Args:
+            tissue_contours (gpd.GeoDataFrame): binary segmentation of tissue vs background
+            fill_color (tuple, optional): color for the segmentation overlay. Defaults to (0, 255, 0).
+            target_width (int, optional): width of the thumbnail. Defaults to 1000.
+            seg_display (bool, optional): whenever to display the segmentation. Defaults to True.
+
+        Returns:
+            Image: visualization plot
+        """
+    
+        width, height = self.get_dimensions()
+        downsample = target_width / width
         
-            width, height = self.get_dimensions()
-            downsample = target_width / width
-            
-            img = self.get_thumbnail(round(width * downsample), round(height * downsample))
+        img = self.get_thumbnail(round(width * downsample), round(height * downsample))
 
-            if tissue_contours is None:
-                return Image.fromarray(img)
-            
-            tissue_contours = tissue_contours.copy()
-
-            downscaled_mask = np.zeros(img.shape[:2], dtype=np.uint8)
-            downscaled_mask = np.expand_dims(downscaled_mask, axis=-1)
-            downscaled_mask = downscaled_mask * np.array([0, 0, 0]).astype(np.uint8)
-
-            if tissue_contours is not None and seg_display:
-                downscaled_mask = contours_to_img(
-                    tissue_contours, 
-                    downscaled_mask, 
-                    downsample=downsample,
-                    fill_color=fill_color
-                )
-
-            alpha = 0.4
-            img = cv2.addWeighted(img, 1 - alpha, downscaled_mask, alpha, 0)
-            img = img.astype(np.uint8)
-
+        if tissue_contours is None:
             return Image.fromarray(img)
+        
+        tissue_contours = tissue_contours.copy()
+
+        downscaled_mask = np.zeros(img.shape[:2], dtype=np.uint8)
+        downscaled_mask = np.expand_dims(downscaled_mask, axis=-1)
+        downscaled_mask = downscaled_mask * np.array([0, 0, 0]).astype(np.uint8)
+
+        if tissue_contours is not None and seg_display:
+            downscaled_mask = contours_to_img(
+                tissue_contours, 
+                downscaled_mask, 
+                downsample=downsample,
+                fill_color=fill_color
+            )
+
+        alpha = 0.4
+        img = cv2.addWeighted(img, 1 - alpha, downscaled_mask, alpha, 0)
+        img = img.astype(np.uint8)
+
+        return Image.fromarray(img)
     
 
 def wsi_factory(img) -> WSI:
+    """ Instantiate a WSI with the right backbone given an image (i.e. a NumpyWSI, CuImageWSI, OpenslideWSI) """
     try:
         from cucim import CuImage
     except ImportError:
@@ -151,16 +216,18 @@ def wsi_factory(img) -> WSI:
         raise ValueError(f'type {type(img)} is not supported')
 
 class NumpyWSI(WSI):
+    """ WSI such that the internal representation is a Numpy array """
+    
     def __init__(self, img: np.ndarray):
         super().__init__(img)
         
     def numpy(self) -> np.ndarray:
         return self.img
 
-    def get_dimensions(self):
+    def get_dimensions(self) -> Tuple[int, int]:
         return self.img.shape[1], self.img.shape[0]
     
-    def read_region(self, location, level, size) -> np.ndarray:
+    def read_region(self, location: Tuple[int, int], level: int, size: Tuple[int, int]) -> np.ndarray:
         img = self.img
         x_start, y_start = location[0], location[1]
         x_size, y_size = size[0], size[1]
@@ -176,10 +243,10 @@ class NumpyWSI(WSI):
         
         return padded_tile
     
-    def read_region_pil(self, location, level, size) -> Image:
+    def read_region_pil(self, location: Tuple[int, int], level: int, size: Tuple[int, int]) -> Image:
         return Image.fromarray(self.read_region(location, level, size))
     
-    def get_thumbnail(self, width, height) -> np.ndarray:
+    def get_thumbnail(self, width: int, height: int) -> np.ndarray:
         return cv2.resize(self.img, (width, height))
     
     def create_patcher(
@@ -198,22 +265,24 @@ class NumpyWSI(WSI):
     
 
 class OpenSlideWSI(WSI):
+    """ WSI such that the internal representation is an OpenSlide WSI """
+    
     def __init__(self, img: openslide.OpenSlide):
         super().__init__(img)
         
     def numpy(self) -> np.ndarray:
         return self.get_thumbnail(self.width, self.height)
 
-    def get_dimensions(self):
+    def get_dimensions(self) -> Tuple[int, int]:
         return self.img.dimensions
     
-    def read_region(self, location, level, size) -> np.ndarray:
+    def read_region(self, location: Tuple[int, int], level: int, size: Tuple[int, int]) -> np.ndarray:
         return np.array(self.read_region_pil(location, level, size))
     
-    def read_region_pil(self, location, level, size) -> Image:
+    def read_region_pil(self, location: Tuple[int, int], level: int, size: Tuple[int, int]) -> Image:
         return self.img.read_region(location, level, size)
 
-    def get_thumbnail(self, width, height):
+    def get_thumbnail(self, width: int, height: int) -> np.ndarray:
         return np.array(self.img.get_thumbnail((width, height)))
     
     def get_best_level_for_downsample(self, downsample):
@@ -240,22 +309,24 @@ class OpenSlideWSI(WSI):
         return OpenSlideWSIPatcher(self, patch_size, src_pixel_size, dst_pixel_size, overlap, mask, coords_only, custom_coords, threshold, pil)
     
 class CuImageWSI(WSI):
+    """ WSI such that the internal representation is a CuImage WSI (only available if CuImage and GPU are properly setup, see install instructions) """
+    
     def __init__(self, img: 'CuImage'):
         super().__init__(img)
 
     def numpy(self) -> np.ndarray:
         return self.get_thumbnail(self.width, self.height)
 
-    def get_dimensions(self):
+    def get_dimensions(self) -> Tuple[int, int]:
         return self.img.resolutions['level_dimensions'][0]
     
-    def read_region(self, location, level, size) -> np.ndarray:
+    def read_region(self, location: Tuple[int, int], level: int, size: Tuple[int, int]) -> np.ndarray:
         return np.asarray(self.img.read_region(location=location, level=level, size=size))
     
-    def read_region_pil(self, location, level, size) -> Image:
+    def read_region_pil(self, location: Tuple[int, int], level: int, size: Tuple[int, int]) -> Image:
         return Image.fromarray(self.read_region(location, level, size))
     
-    def get_thumbnail(self, width, height):
+    def get_thumbnail(self, width: int, height: int) -> np.ndarray:
         downsample = self.width / width
         downsamples = self.img.resolutions['level_downsamples']
         closest = 0
@@ -570,6 +641,8 @@ class WSIPatcher:
     
     
 class OpenSlideWSIPatcher(WSIPatcher):
+    """ WSIPatcher for Openslide WSIs """
+    
     wsi: OpenSlideWSI
     
     def _prepare(self) -> None:
@@ -580,6 +653,7 @@ class OpenSlideWSIPatcher(WSIPatcher):
         return level, patch_size_level, overlap_level
     
 class CuImageWSIPatcher(WSIPatcher):
+    """ WSIPatcher for CuImage WSIs """
     wsi: CuImageWSI
     
     def _prepare(self) -> None:
@@ -590,6 +664,7 @@ class CuImageWSIPatcher(WSIPatcher):
         return level, patch_size_level, overlap_level
 
 class NumpyWSIPatcher(WSIPatcher):
+    """ WSIPatcher for Numpy WSIs """
     WSI: NumpyWSI
     
     def _prepare(self) -> None:
