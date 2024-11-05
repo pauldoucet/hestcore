@@ -1,5 +1,10 @@
-## Repo rules (please read before adding new features)
+# Core library for histopathology
 
-- keep pyproject.toml dependencies to the minimum
-- add large modules as dependencies directly in the function scope (don't add them as global or importing hestcore will be slow)
-- each class in this repo should be as generic as possible to be used across projects, avoid duplicate classes/dataloader/datasets and maximize code cohesion.
+
+`hestcore` is a core library used in the implementation of `HEST` and `MADELEINE`.
+
+It provides the following features:
+
+- Easy access of WSIs with multiple backends (Cucim, OpenSlide and Numpy)
+- Precise background/tissue binary segmentation (powered by DeepLab V3)
+- Seamless WSI access with iterators/PyTorch datasets
