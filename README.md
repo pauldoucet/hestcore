@@ -1,3 +1,6 @@
+> ⚠️ **Warning:** this package is **deprecated**! This repository is an early version of TRIDENT. All features have since been merged into [TRIDENT](https://github.com/mahmoodlab/TRIDENT)
+
+
 # Core library for histopathology
 
 
