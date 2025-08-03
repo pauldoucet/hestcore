@@ -11,3 +11,9 @@ It provides the following features:
 - Easy access of WSIs with multiple backends (Cucim, OpenSlide and Numpy)
 - Precise background/tissue binary segmentation (powered by DeepLab V3)
 - Seamless WSI access with iterators/PyTorch datasets
+
+# Installation
+
+```
+pip install hestcore
+```
